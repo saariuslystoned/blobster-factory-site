@@ -1,6 +1,7 @@
 import { definePlugin } from 'emdash';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { claimSubmissionBudget } from './submission-budget';
 import { templateSubmissionSchema, submissionFieldLabels, type TemplateSubmissionInput } from './validation';
 
 const decisionSchema = z.object({
@@ -19,10 +20,6 @@ interface StoredSubmission {
   reason?: string;
   contentId: string;
   data: Omit<TemplateSubmissionInput, 'website' | 'script_free_confirm'>;
-}
-
-interface RateCounter {
-  count?: number;
 }
 
 type BlockNode = Record<string, unknown>;
@@ -60,29 +57,10 @@ export function createPlugin() {
             return { ok: false, error: 'Submit directly from this site.' };
           }
 
-          const hour = Math.floor(Date.now() / 3600000);
           const limitStore = ctx.storage.limits;
-          const rateKey = `hour:${hour}`;
-          for (let attempt = 0; attempt < 4; attempt += 1) {
-            const current = await limitStore.getVersioned(rateKey);
-            const count = ((current?.value as RateCounter | undefined)?.count) ?? 0;
-            if (count >= 30) {
-              return { ok: false, error: 'Submission queue is at hourly capacity. Try again shortly.' };
-            }
-            const cas = await limitStore.compareAndSet(rateKey, current?.revision ?? null, {
-              count: count + 1,
-            });
-            if (cas.applied) break;
-            if (attempt === 3) {
-              return { ok: false, error: 'Queue busy; retry in a moment.' };
-            }
-          }
-
           const digest = createHash('sha256').update(JSON.stringify(parsed.data)).digest('hex');
-          const dupe = await limitStore.compareAndSet(`duplicate:${digest}`, null, { at: Date.now() });
-          if (!dupe.applied) {
-            return { ok: false, error: 'This exact template manifest is already in the review queue.' };
-          }
+          const budget = await claimSubmissionBudget(limitStore, digest);
+          if (!budget.ok) return { ok: false, error: budget.error };
 
           const id = crypto.randomUUID();
           const { website: _website, script_free_confirm: _confirm, ...cleanData } = parsed.data;

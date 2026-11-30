@@ -13,19 +13,35 @@ export const TEMPLATE_CATEGORIES = [
 
 export const TEMPLATE_CHANNELS = ['Workshop', 'Official', 'Community'] as const;
 
+function publicLinkHost(hostname: string): string {
+  let host = hostname.toLowerCase();
+  if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
+  while (host.endsWith('.')) host = host.slice(0, -1);
+  return host;
+}
+
+function isIpHost(host: string): boolean {
+  return host.includes(':') || /^\d+\.\d+\.\d+\.\d+$/.test(host);
+}
+
+function isLocalHost(host: string): boolean {
+  return (
+    host === 'localhost' ||
+    host === 'localhost.localdomain' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  );
+}
+
 export function publicHttpsLink(value: string): boolean {
   try {
     const u = new URL(value.trim());
     if (u.protocol !== 'https:' || u.username || u.password) return false;
-    const host = u.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal') ||
-      /^\d+\.\d+\.\d+\.\d+$/.test(host)
-    ) {
-      return false;
-    }
+    const host = publicLinkHost(u.hostname);
+    // Single-label names and every IP literal are local or non-public.
+    // A trailing DNS root dot is stripped first so it cannot skip those checks.
+    if (!host || !host.includes('.') || isIpHost(host) || isLocalHost(host)) return false;
     return true;
   } catch {
     return false;
