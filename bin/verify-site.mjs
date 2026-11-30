@@ -9,7 +9,7 @@ while (queue.length) {
   if (!routePath || seen.has(routePath)) continue;
   seen.add(routePath);
   assert(!/%2f/i.test(routePath));
-  const res = await fetch(origin + routePath);
+  const res = await fetch(origin + routePath, { redirect: 'manual' });
   assert.equal(res.status, 200, `Expected 200 on ${routePath}, got ${res.status}`);
   const html = await res.text();
   if (routePath === '/') {
@@ -42,10 +42,19 @@ const admin = await fetch(origin + '/_emdash/api/plugins/blobster-submissions/ad
 });
 assert([401, 403].includes(admin.status));
 
-const tgz = await fetch(origin + '/t/blobster-smith.tgz');
+const tgz = await fetch(origin + '/t/blobster-smith.tgz', { redirect: 'manual' });
 assert.equal(tgz.status, 200, 'Expected downloadable blobster-smith.tgz');
+const tgzType = tgz.headers.get('content-type') || '';
+assert.equal(tgzType.includes('text/html'), false, 'Tarball response must not be an HTML page');
+const tgzBytes = new Uint8Array(await tgz.arrayBuffer());
+assert.ok(
+  tgzBytes.length >= 2 && tgzBytes[0] === 0x1f && tgzBytes[1] === 0x8b,
+  'Expected blobster-smith.tgz to be a gzip archive',
+);
 
-const robots = await (await fetch(origin + '/robots.txt')).text();
+const robotsRes = await fetch(origin + '/robots.txt', { redirect: 'manual' });
+assert.equal(robotsRes.status, 200, `Expected 200 on /robots.txt, got ${robotsRes.status}`);
+const robots = await robotsRes.text();
 assert(robots.includes('Sitemap:'));
 
 console.log(

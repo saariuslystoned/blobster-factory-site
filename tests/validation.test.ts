@@ -28,6 +28,23 @@ test('rejects localhost links and missing script-free confirmation', () => {
   assert.equal(publicHttpsLink('https://github.com/saariuslystoned/blobster-factory'), true);
 });
 
+test('rejects loopback, mapped, and trailing-dot hosts that still parse as public HTTPS', () => {
+  for (const blocked of [
+    'https://localhost./secret',
+    'https://foo.localhost/admin',
+    'https://localhost.localdomain/admin',
+    'https://[::1]/',
+    'https://[::ffff:127.0.0.1]/repo',
+    'https://[::ffff:169.254.169.254]/',
+    'https://metadata.google.internal./computeMetadata/v1/',
+    'https://instance-data/latest/',
+    'https://8.8.8.8/dns',
+  ]) {
+    assert.equal(publicHttpsLink(blocked), false, blocked);
+  }
+  assert.equal(publicHttpsLink('https://github.com./saariuslystoned/blobster-factory'), true);
+});
+
 test('provides distinct relatable starter prompts and capability bullets per catalog template', () => {
   for (const [slug, brief] of Object.entries(CURATED_GOOD_FOR)) {
     assert.ok(brief.best_for.length > 20, `${slug} must have a best_for hook`);
